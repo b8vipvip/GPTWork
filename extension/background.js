@@ -5016,6 +5016,8 @@ async function autoVerify(tabId) {
       monitorAttached,
       responseCaptureEnabled,
       ...details,
+      startedAt: autoVerification.startedAt,
+      completedAt: autoVerification.completedAt,
     });
     return {
       ready: false,
@@ -5206,6 +5208,8 @@ async function autoVerify(tabId) {
     await broadcastVerificationState(tabId, sourceTabId);
 
     logRuntime(finalOutcome === 'verified' ? 'info' : 'warn', 'discovery', 'auto_verify_completed', {
+      startedAt: autoVerification.startedAt,
+      completedAt: autoVerification.completedAt,
       tabId: sourceTabId,
       executionTabId: tabId,
       outcome: finalOutcome,

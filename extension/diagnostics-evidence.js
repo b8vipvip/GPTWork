@@ -291,6 +291,11 @@ function safeRuntimeEvent(entry) {
   for (const key of allowed) {
     if (Object.hasOwn(details, key)) selected[key] = details[key];
   }
+  for (const key of ['startedAt', 'completedAt']) {
+    const value = details[key];
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)
+      && Number.isFinite(Date.parse(value))) selected[key] = value;
+  }
   if (Array.isArray(details.models)) selected.models = details.models.map(summarizeModelResult);
   if (entry?.event === 'model_discovery_completed') selected.results = asArray(details.results).map(summarizeModelResult);
   if (details.modelIdentity && typeof details.modelIdentity === 'object') {

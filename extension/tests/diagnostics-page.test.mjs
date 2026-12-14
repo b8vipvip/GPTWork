@@ -303,3 +303,29 @@ test('a reused execution tab does not attach an older catalog to an explicitly n
   assert.equal(latest.verified, 0);
   assert.deepEqual(latest.results.map((item) => item.requestId), ['new']);
 });
+
+test('terminal discovery logs retain their run window through the sanitized export', async () => {
+  const producer = await readFile(new URL('../background.js', import.meta.url), 'utf8');
+  const runtimeLogs = [
+    { component: 'discovery', event: 'model_discovery_completed', timestamp: '2026-11-15T10:00:30Z',
+      details: { tabId: 29, verified: 1, total: 1, results: [{ requestId: 'old', verified: true }] } },
+    { component: 'discovery', event: 'auto_verify_completed', timestamp: '2026-11-15T10:04:00Z',
+      details: { tabId: 17, executionTabId: 29, startedAt: '2026-11-15T10:03:00.000Z',
+        completedAt: '2026-11-15T10:04:00.000Z', outcome: 'partial', catalogTotal: 2,
+        catalogVerified: 0, catalogFailed: 2, models: [{ model: 'synthetic-new' }],
+        privatePayload: 'not-for-export' } },
+  ];
+  const report = createDiagnosticsReport({ runtimeLogs });
+  const terminal = report.runtimeEvents.find((event) => event.event === 'auto_verify_completed');
+  assert.equal(terminal.details.startedAt, '2026-11-15T10:03:00.000Z');
+  assert.equal(terminal.details.completedAt, '2026-11-15T10:04:00.000Z');
+  assert.equal(terminal.details.privatePayload, undefined);
+  const replay = createDiagnosticsReport({ runtimeLogs: report.runtimeEvents });
+  assert.equal(replay.modelVerification.latest.verified, 0);
+  assert.equal(replay.modelVerification.latest.results[0].model, 'synthetic-new');
+  for (const event of ['auto_verify_completed', 'auto_verify_infrastructure_failed']) {
+    const span = producer.split(`'discovery', '${event}', {`)[1]?.split('});')[0];
+    assert.match(span, /startedAt:\s*autoVerification\.startedAt/);
+    assert.match(span, /completedAt:\s*autoVerification\.completedAt/);
+  }
+});
