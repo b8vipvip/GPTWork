@@ -48,3 +48,42 @@ test('diagnostics refreshes again when local evidence changes after an in-flight
   assert.equal(reads, 2, 'changes during the read coalesce into one follow-up read');
   assert.equal(nodes.get('historyState').textContent, '已启用 · 0 条');
 });
+
+test('an empty diagnostic bundle does not suppress independently available local evidence', async (t) => {
+  const originalDocument = globalThis.document;
+  const originalChrome = globalThis.chrome;
+  t.after(() => {
+    globalThis.document = originalDocument;
+    globalThis.chrome = originalChrome;
+  });
+  const node = () => ({
+    classList: { add() {}, remove() {}, toggle() {} },
+    append() {}, replaceChildren() {}, addEventListener() {},
+  });
+  const nodes = new Map();
+  globalThis.document = {
+    createElement: node,
+    getElementById: (id) => {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    },
+  };
+  globalThis.chrome = {
+    runtime: { sendMessage: ({ type }, callback) => callback({
+      ok: true,
+      data: type === 'GPTLOCK_EXPORT_DIAGNOSTICS' ? null
+        : { logs: [{ component: 'discovery', event: 'auto_verify_completed',
+          timestamp: '2026-12-14T10:00:00Z', details: { outcome: 'partial', catalogTotal: 1, catalogVerified: 0 } }] },
+    }) },
+    storage: {
+      onChanged: { addListener() {} },
+      local: { get: async () => ({ gptworkModelVerificationHistoryEnabled: true, modelVerificationHistoryV1: [] }) },
+    },
+  };
+  await import('../diagnostics.js?partial-read');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nodes.get('outcome')?.textContent, 'partial');
+  assert.equal(nodes.get('historyState')?.textContent, '已启用 · 0 条');
+  assert.equal(nodes.get('export')?.disabled, false);
+  assert.match(nodes.get('status')?.textContent, /完整诊断包不可用/);
+});

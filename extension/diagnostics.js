@@ -227,10 +227,14 @@ async function refresh() {
         DIAGNOSTICS_STORAGE_KEYS.streamCapture,
       ]),
     ]);
-    const bundle = bundleResult.status === 'fulfilled' ? bundleResult.value : {};
-    const logs = logsResult.status === 'fulfilled'
-      ? logsResult.value?.logs || bundle.runtimeLogs || [] : bundle.runtimeLogs || [];
-    const stored = storageResult.status === 'fulfilled' ? storageResult.value : {};
+    const objectData = (result) => result.status === 'fulfilled' && result.value
+      && typeof result.value === 'object' && !Array.isArray(result.value) ? result.value : null;
+    const fullBundle = objectData(bundleResult);
+    const bundle = fullBundle || {};
+    const localLogs = objectData(logsResult)?.logs;
+    const logs = Array.isArray(localLogs) ? localLogs
+      : Array.isArray(bundle.runtimeLogs) ? bundle.runtimeLogs : [];
+    const stored = objectData(storageResult) || {};
     const historyEnabled = stored[DIAGNOSTICS_STORAGE_KEYS.historyEnabled] === true;
     const history = Array.isArray(stored[DIAGNOSTICS_STORAGE_KEYS.history])
       ? stored[DIAGNOSTICS_STORAGE_KEYS.history] : [];
@@ -250,8 +254,9 @@ async function refresh() {
       : '模型验证历史持久化当前处于关闭状态；本页不会自动开启。仍可查看当前标签页诊断状态、运行时日志和流捕获元数据。';
     $('historyNotice').classList.toggle('warning', !historyEnabled);
     $('export').disabled = false;
-    setStatus(bundleResult.status === 'rejected'
-      ? '已读取本地运行日志与存储数据；完整诊断包不可用：' + bundleResult.reason.message
+    setStatus(!fullBundle
+      ? '已展示可用的本地诊断数据；完整诊断包不可用：'
+        + (bundleResult.reason?.message || '未收到诊断包')
       : '诊断数据已刷新。原始流正文已从页面视图和摘要导出中排除。');
   } catch (error) {
     setStatus('读取诊断数据失败：' + String(error?.message || error), true);
