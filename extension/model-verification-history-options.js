@@ -16,6 +16,7 @@ const elements = {
 let currentPage = 1;
 let currentRecords = [];
 let historyEnabled = false;
+let historyVersion = 0;
 
 function formatTime(value) {
   const date = new Date(value || '');
@@ -86,14 +87,20 @@ function renderHistory(records = []) {
 }
 async function loadHistory() {
   if (!historyEnabled) return;
-  const stored = await chrome.storage.local.get(MODEL_VERIFICATION_HISTORY_KEY);
-  renderHistory(stored[MODEL_VERIFICATION_HISTORY_KEY]);
+  const version = ++historyVersion;
+  try {
+    const stored = await chrome.storage.local.get(MODEL_VERIFICATION_HISTORY_KEY);
+    if (historyEnabled && version === historyVersion) renderHistory(stored[MODEL_VERIFICATION_HISTORY_KEY]);
+  } catch {
+    if (historyEnabled && version === historyVersion) renderHistory([]);
+  }
 }
 function renderEnabledState() {
   if (elements.enabled) elements.enabled.checked = historyEnabled;
   if (elements.list) elements.list.hidden = !historyEnabled;
   if (elements.clear) elements.clear.hidden = !historyEnabled;
   if (!historyEnabled) {
+    historyVersion++;
     currentRecords = [];
     currentPage = 1;
     elements.list?.replaceChildren();
@@ -109,6 +116,7 @@ function renderEnabledState() {
 }
 
 async function setHistoryEnabled(enabled) {
+  historyVersion++;
   historyEnabled = enabled === true;
   await chrome.storage.local.set({ [MODEL_VERIFICATION_HISTORY_ENABLED_KEY]: historyEnabled });
   renderEnabledState();
@@ -120,27 +128,37 @@ elements.enabled?.addEventListener('change', () => {
 });
 elements.clear?.addEventListener('click', async () => {
   if (!historyEnabled || !window.confirm('确定清空全部模型验证记录？')) return;
-  await chrome.storage.local.remove(MODEL_VERIFICATION_HISTORY_KEY); currentPage = 1; renderHistory([]);
+  const version = ++historyVersion;
+  await chrome.storage.local.remove(MODEL_VERIFICATION_HISTORY_KEY);
+  if (historyEnabled && version === historyVersion) {
+    currentPage = 1;
+    renderHistory([]);
+  }
 });
 elements.prev?.addEventListener('click', () => { currentPage -= 1; renderHistory(currentRecords); });
 elements.next?.addEventListener('click', () => { currentPage += 1; renderHistory(currentRecords); });
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
   if (changes[MODEL_VERIFICATION_HISTORY_ENABLED_KEY]) {
+    historyVersion++;
     historyEnabled = changes[MODEL_VERIFICATION_HISTORY_ENABLED_KEY].newValue === true;
     renderEnabledState();
-    if (historyEnabled) void loadHistory().catch(() => renderHistory([]));
+    if (historyEnabled) void loadHistory();
     return;
   }
   if (!historyEnabled || !changes[MODEL_VERIFICATION_HISTORY_KEY]) return;
+  historyVersion++;
   currentPage = 1; renderHistory(changes[MODEL_VERIFICATION_HISTORY_KEY].newValue);
 });
+const initialHistoryVersion = historyVersion;
 void chrome.storage.local.get(MODEL_VERIFICATION_HISTORY_ENABLED_KEY).then((stored) => {
+  if (initialHistoryVersion !== historyVersion) return null;
   historyEnabled = stored[MODEL_VERIFICATION_HISTORY_ENABLED_KEY] === true;
   renderEnabledState();
   if (historyEnabled) return loadHistory();
   return null;
 }).catch(() => {
+  if (initialHistoryVersion !== historyVersion) return;
   historyEnabled = false;
   renderEnabledState();
 });
