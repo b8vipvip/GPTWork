@@ -3,8 +3,8 @@ const HISTORY_ENABLED_KEY = 'gptworkModelVerificationHistoryEnabled';
 const STREAM_CAPTURE_KEY = 'autoVerificationSseCapture';
 
 const asArray = (value) => Array.isArray(value) ? value : [];
-// Persisted history and trimmed logs can include placeholders rather than model records.
-const asModelRows = (value) => asArray(value).filter((item) =>
+// Persisted diagnostic data can include placeholders rather than structured records.
+const asRecordRows = (value) => asArray(value).filter((item) =>
   item !== null && typeof item === 'object' && !Array.isArray(item));
 const asText = (value) => value == null ? '' : String(value);
 
@@ -19,10 +19,10 @@ function makeSnapshot(value, source, fallbackTime = null) {
     ? value.catalogVerification : value;
   const completedAt = value.completedAt || value.generatedAt || fallbackTime || null;
   const startedAt = value.startedAt || null;
-  const catalogResults = asModelRows(catalog.results);
-  const savedResults = asModelRows(value.results);
-  const attempts = asModelRows(value.attempts);
-  const models = asModelRows(value.models);
+  const catalogResults = asRecordRows(catalog.results);
+  const savedResults = asRecordRows(value.results);
+  const attempts = asRecordRows(value.attempts);
+  const models = asRecordRows(value.models);
   const results = catalogResults.length ? catalogResults : savedResults.length ? savedResults
     : attempts.length ? attempts : models;
   const resultSource = catalogResults.length || savedResults.length ? 'catalog'
@@ -254,7 +254,7 @@ export function latestGatePublication(runtimeLogs = []) {
 }
 
 export function summarizeStreamCapture(capture) {
-  const entries = asArray(capture?.entries).map((entry) => ({
+  const entries = asRecordRows(capture?.entries).map((entry) => ({
     attempt: entry?.attempt ?? null,
     requestId: asText(entry?.requestId),
     capturedAt: asText(entry?.capturedAt),
@@ -268,7 +268,7 @@ export function summarizeStreamCapture(capture) {
     requestModel: asText(entry?.requestModel),
     bodyBytes: Number(entry?.bodyBytes || 0),
   }));
-  const omitted = asArray(capture?.omitted).map((entry) => ({
+  const omitted = asRecordRows(capture?.omitted).map((entry) => ({
     attempt: entry?.attempt ?? null,
     requestId: asText(entry?.requestId),
     capturedAt: asText(entry?.capturedAt),
@@ -280,7 +280,7 @@ export function summarizeStreamCapture(capture) {
     reason: asText(entry?.reason),
   }));
   return {
-    available: Boolean(capture && typeof capture === 'object'),
+    available: Boolean(capture && typeof capture === 'object' && !Array.isArray(capture)),
     schemaVersion: Number(capture?.schemaVersion || 0),
     captureScope: asText(capture?.captureScope),
     tabId: capture?.tabId ?? null,
@@ -316,9 +316,9 @@ function safeRuntimeEvent(entry) {
   for (const key of allowed) {
     if (Object.hasOwn(details, key)) selected[key] = details[key];
   }
-  if (Array.isArray(details.models)) selected.models = asModelRows(details.models).map(summarizeModelResult);
+  if (Array.isArray(details.models)) selected.models = asRecordRows(details.models).map(summarizeModelResult);
   if (entry?.event === 'model_discovery_completed') {
-    selected.results = asModelRows(details.results).map(summarizeModelResult);
+    selected.results = asRecordRows(details.results).map(summarizeModelResult);
     for (const key of Object.keys(catalogCountKeys)) {
       if (Number.isInteger(details[key]) && details[key] >= 0) selected[key] = details[key];
     }
