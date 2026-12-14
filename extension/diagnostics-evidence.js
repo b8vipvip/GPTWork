@@ -49,6 +49,21 @@ function makeSnapshot(value, source, fallbackTime = null) {
   };
 }
 
+const catalogCountKeys = {
+  total: 'catalogTotal',
+  requestConfirmed: 'catalogRequestConfirmed',
+  verified: 'catalogVerified',
+  failed: 'catalogFailed',
+};
+
+function hasCompatibleCatalogCounts(catalog, terminal) {
+  return Object.entries(catalogCountKeys).every(([detailKey, summaryKey]) => {
+    const a = catalog[detailKey];
+    const b = terminal[summaryKey];
+    return !Number.isInteger(a) || !Number.isInteger(b) || a === b;
+  });
+}
+
 export function selectLatestVerification({ tabs = [], history = [], runtimeLogs = [] } = {}) {
   const candidates = [];
   for (const tab of asArray(tabs)) {
@@ -78,8 +93,10 @@ export function selectLatestVerification({ tabs = [], history = [], runtimeLogs 
     const startedAt = details.startedAt ?? discovery?.startedAt;
     const catalogCompletedAt = timeValue(discovery?.catalogCompletedAt);
     const start = timeValue(startedAt);
-    const catalog = discovery?.catalog && (!start || (catalogCompletedAt && catalogCompletedAt >= start))
-      ? discovery.catalog : null;
+    // Without a retained start we cannot associate a catalog with this run.
+    // A reused tab may also retain an older, complete start/completion pair.
+    const catalog = discovery?.catalog && start && catalogCompletedAt >= start
+      && hasCompatibleCatalogCounts(discovery.catalog, details) ? discovery.catalog : null;
     const snapshot = makeSnapshot({
       ...details,
       startedAt,
@@ -291,13 +308,18 @@ function safeRuntimeEvent(entry) {
   for (const key of allowed) {
     if (Object.hasOwn(details, key)) selected[key] = details[key];
   }
+  if (Array.isArray(details.models)) selected.models = details.models.map(summarizeModelResult);
+  if (entry?.event === 'model_discovery_completed') {
+    selected.results = asArray(details.results).map(summarizeModelResult);
+    for (const key of Object.keys(catalogCountKeys)) {
+      if (Number.isInteger(details[key]) && details[key] >= 0) selected[key] = details[key];
+    }
+  }
   for (const key of ['startedAt', 'completedAt']) {
     const value = details[key];
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)
       && Number.isFinite(Date.parse(value))) selected[key] = value;
   }
-  if (Array.isArray(details.models)) selected.models = details.models.map(summarizeModelResult);
-  if (entry?.event === 'model_discovery_completed') selected.results = asArray(details.results).map(summarizeModelResult);
   if (details.modelIdentity && typeof details.modelIdentity === 'object') {
     selected.modelIdentity = safeModelIdentity(details.modelIdentity);
   }

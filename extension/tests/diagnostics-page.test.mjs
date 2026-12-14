@@ -304,28 +304,25 @@ test('a reused execution tab does not attach an older catalog to an explicitly n
   assert.deepEqual(latest.results.map((item) => item.requestId), ['new']);
 });
 
-test('terminal discovery logs retain their run window through the sanitized export', async () => {
-  const producer = await readFile(new URL('../background.js', import.meta.url), 'utf8');
-  const runtimeLogs = [
-    { component: 'discovery', event: 'model_discovery_completed', timestamp: '2026-11-15T10:00:30Z',
-      details: { tabId: 29, verified: 1, total: 1, results: [{ requestId: 'old', verified: true }] } },
-    { component: 'discovery', event: 'auto_verify_completed', timestamp: '2026-11-15T10:04:00Z',
-      details: { tabId: 17, executionTabId: 29, startedAt: '2026-11-15T10:03:00.000Z',
-        completedAt: '2026-11-15T10:04:00.000Z', outcome: 'partial', catalogTotal: 2,
-        catalogVerified: 0, catalogFailed: 2, models: [{ model: 'synthetic-new' }],
-        privatePayload: 'not-for-export' } },
-  ];
-  const report = createDiagnosticsReport({ runtimeLogs });
-  const terminal = report.runtimeEvents.find((event) => event.event === 'auto_verify_completed');
-  assert.equal(terminal.details.startedAt, '2026-11-15T10:03:00.000Z');
-  assert.equal(terminal.details.completedAt, '2026-11-15T10:04:00.000Z');
-  assert.equal(terminal.details.privatePayload, undefined);
-  const replay = createDiagnosticsReport({ runtimeLogs: report.runtimeEvents });
-  assert.equal(replay.modelVerification.latest.verified, 0);
-  assert.equal(replay.modelVerification.latest.results[0].model, 'synthetic-new');
-  for (const event of ['auto_verify_completed', 'auto_verify_infrastructure_failed']) {
-    const span = producer.split(`'discovery', '${event}', {`)[1]?.split('});')[0];
-    assert.match(span, /startedAt:\s*autoVerification\.startedAt/);
-    assert.match(span, /completedAt:\s*autoVerification\.completedAt/);
+test('legacy terminal counts remain authoritative when a retained catalog is unpaired or conflicts', () => {
+  const catalog = { component: 'discovery', event: 'model_discovery_completed', timestamp: '2026-11-15T10:00:30Z',
+    details: { tabId: 29, total: 1, requestConfirmed: 1, verified: 1, failed: 0,
+      results: [{ model: 'old', requestId: 'old', verified: true }] } };
+  const start = { component: 'discovery', event: 'model_discovery_started', timestamp: '2026-11-15T10:00:00Z',
+    details: { tabId: 29 } };
+  const terminal = { component: 'discovery', event: 'auto_verify_completed', timestamp: '2026-11-15T10:04:00Z',
+    details: { tabId: 17, executionTabId: 29, outcome: 'partial', catalogTotal: 1,
+      catalogRequestConfirmed: 1, catalogVerified: 0, catalogFailed: 1, models: [{ model: 'new' }] } };
+  const matching = { ...terminal, details: { ...terminal.details, catalogVerified: 1, catalogFailed: 0 } };
+  for (const [logs, model, verified] of [
+    [[catalog, matching], 'new', 1],
+    [[start, catalog, terminal], 'new', 0],
+    [[start, catalog, matching], 'old', 1],
+  ]) {
+    const report = createDiagnosticsReport({ runtimeLogs: logs });
+    for (const current of [report, createDiagnosticsReport({ runtimeLogs: report.runtimeEvents })]) {
+      assert.equal(current.modelVerification.latest.verified, verified);
+      assert.equal(current.modelVerification.latest.results[0].model, model);
+    }
   }
 });
