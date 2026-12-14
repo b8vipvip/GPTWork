@@ -3,6 +3,13 @@ const clearButton = document.getElementById('clearLocalLogs');
 const openButton = document.getElementById('openLocalDiagnostics');
 const count = document.getElementById('localLogCount');
 const message = document.getElementById('localLogMessage');
+let logActionInProgress = false;
+
+function setLogActionInProgress(value) {
+  logActionInProgress = value;
+  if (exportButton) exportButton.disabled = value;
+  if (clearButton) clearButton.disabled = value;
+}
 
 function sendMessage(payload) {
   return new Promise((resolve, reject) => {
@@ -29,7 +36,8 @@ async function readLogs() {
 }
 
 async function exportLogs() {
-  exportButton.disabled = true;
+  if (logActionInProgress) return;
+  setLogActionInProgress(true);
   try {
     const logs = await readLogs();
     const header = {
@@ -51,13 +59,13 @@ async function exportLogs() {
   } catch (error) {
     setMessage(`导出失败 / Export failed: ${error.message}`, true);
   } finally {
-    exportButton.disabled = false;
+    setLogActionInProgress(false);
   }
 }
 
 async function clearLogs() {
-  if (!window.confirm('确认清空 GPTWork 本地运行日志？此操作不会修改账号、模型或功能设置。')) return;
-  clearButton.disabled = true;
+  if (logActionInProgress || !window.confirm('确认清空 GPTWork 本地运行日志？此操作不会修改账号、模型或功能设置。')) return;
+  setLogActionInProgress(true);
   try {
     await sendMessage({ type: 'GPTLOCK_CLEAR_RUNTIME_LOGS' });
     // The legacy background handler writes one bookkeeping event immediately after
@@ -69,7 +77,7 @@ async function clearLogs() {
   } catch (error) {
     setMessage(`清空失败 / Clear failed: ${error.message}`, true);
   } finally {
-    clearButton.disabled = false;
+    setLogActionInProgress(false);
   }
 }
 
