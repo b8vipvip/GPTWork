@@ -158,3 +158,11 @@ test('v0.5.117 removes 750ms chat-length renderer polling', async () => {
   assert.match(indicator, /new MutationObserver\(\(mutations\) =>/);
   assert.match(indicator, /target\?\.closest\?\.\('\[data-message-author-role\]'\)/);
 });
+
+test('both Settings history paginators expose page updates as live status', () => {
+  for (const id of ['modelVerificationHistoryPageInfo', 'requestHistoryPageInfo']) {
+    const tag = settingsHtml.match(new RegExp(`<span\\b[^>]*\\bid="${id}"[^>]*>`))?.[0];
+    assert.ok(tag, id);
+    assert.match(tag, /\brole="status"/, id);
+  }
+});
