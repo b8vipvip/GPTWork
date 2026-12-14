@@ -204,9 +204,14 @@ export function enrichVerificationSnapshot(snapshot, runtimeLogs = []) {
   const results = snapshot.results.map((sourceItem) => {
     const item = summarizeModelResult(sourceItem);
     const request = requests.get(item.requestId);
-    const metadata = responses.get(item.requestId);
-    const evaluation = evaluations.get(item.requestId);
-    const rawResponseModel = item.rawResponseModel || asText(evaluation?.rawResponseModel || metadata?.rawResponseModel);
+    const responseEvent = responses.get(item.requestId);
+    const evaluationEvent = evaluations.get(item.requestId);
+    const rawResponseModel = item.rawResponseModel || asText(evaluationEvent?.rawResponseModel || responseEvent?.rawResponseModel);
+    const compatible = (event) => !event?.rawResponseModel || event.rawResponseModel === rawResponseModel;
+    // A matching request ID is not sufficient to attach fields from a response
+    // that explicitly contradicts the raw serving identity reported on this row.
+    const metadata = compatible(responseEvent) ? responseEvent : null;
+    const evaluation = compatible(evaluationEvent) ? evaluationEvent : null;
     // A later partial event may describe a different response or lack a model field.
     const modelEvidence = [evaluation, metadata].find((event) =>
       rawResponseModel && event?.rawResponseModel === rawResponseModel && event.responseModelField);
