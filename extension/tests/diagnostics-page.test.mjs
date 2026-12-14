@@ -348,3 +348,26 @@ test('partial legacy rows do not prevent exporting valid verification evidence',
     [['valid-history'], ['valid-attempt']]);
   assert.deepEqual(report.runtimeEvents[0].details.models.map(({ model }) => model), ['valid-log']);
 });
+
+test('diagnostics never graft a conflicting response onto persisted raw serving evidence', () => {
+  const snapshot = { startedAt: '2026-11-15T10:00:00Z', executionTabId: 29,
+    results: [{ model: 'requested', requestId: 'probe', rawResponseModel: 'recorded', responseConfirmed: false }] };
+  const logs = [
+    { timestamp: '2026-11-15T10:00:15Z', event: 'conversation_response_metadata_observed',
+      details: { tabId: 29, requestId: 'probe', rawResponseModel: 'different', transportRequestId: 'wrong-transport', httpStatus: 200 } },
+    { timestamp: '2026-11-15T10:00:16Z', event: 'response_evaluated',
+      details: { tabId: 29, requestId: 'probe', rawResponseModel: 'different', verdict: 'verified',
+        evidenceIssue: 'wrong-issue', evidenceSource: 'wrong-source',
+        modelIdentity: { status: 'exact', observedModel: 'different' } } },
+  ];
+  const [row] = enrichVerificationSnapshot(snapshot, logs).results;
+  assert.equal(row.rawResponseModel, 'recorded');
+  assert.equal(row.responseConfirmed, false);
+  assert.equal(row.responseRequestId, '');
+  assert.equal(row.transportResponseRequestId, '');
+  assert.equal(row.responseHttpStatus, null);
+  assert.equal(row.responseIssue, '');
+  assert.equal(row.evidenceSource, '');
+  assert.equal(row.responseVerdict, '');
+  assert.equal(row.responseModelIdentity, null);
+});
