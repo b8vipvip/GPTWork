@@ -6,6 +6,7 @@ import {
 const $ = (id) => document.getElementById(id);
 let currentReport = null;
 let refreshing = false;
+let refreshPending = false;
 
 function call(type, extra = {}) {
   return new Promise((resolve, reject) => {
@@ -208,7 +209,10 @@ function renderStreams(stream) {
 }
 
 async function refresh() {
-  if (refreshing) return;
+  if (refreshing) {
+    refreshPending = true;
+    return;
+  }
   refreshing = true;
   $('refresh').disabled = true;
   $('export').disabled = true;
@@ -254,6 +258,10 @@ async function refresh() {
   } finally {
     refreshing = false;
     $('refresh').disabled = false;
+    if (refreshPending) {
+      refreshPending = false;
+      void refresh();
+    }
   }
 }
 
