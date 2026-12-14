@@ -22,6 +22,7 @@ let historyDirty = false;
 let currentPage = 1;
 let currentRecords = [];
 let historyEnabled = false;
+let historyReadVersion = 0;
 
 function modelLabel(model) {
   if (!model) return '未确认 / Unknown';
@@ -139,7 +140,9 @@ function renderHistory(logs) {
 
 async function refreshHistory() {
   if (!historyEnabled) return;
+  const version = ++historyReadVersion;
   const stored = await chrome.storage.local.get(RUNTIME_LOG_STORAGE_KEY);
+  if (!historyEnabled || version !== historyReadVersion) return;
   renderHistory(Array.isArray(stored[RUNTIME_LOG_STORAGE_KEY]) ? stored[RUNTIME_LOG_STORAGE_KEY] : []);
 }
 
@@ -169,6 +172,7 @@ function renderEnabledState() {
   if (elements.enabled) elements.enabled.checked = historyEnabled;
   if (elements.tableWrap) elements.tableWrap.hidden = !historyEnabled;
   if (!historyEnabled) {
+    historyReadVersion++;
     currentRecords = [];
     currentPage = 1;
     elements.body?.replaceChildren();
