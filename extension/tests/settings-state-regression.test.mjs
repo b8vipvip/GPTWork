@@ -54,10 +54,8 @@ test('current settings expose master, tab-scoped Work, and compact model lock ed
   assert.match(options, /if \(elements\.autoAlignSelection\)/);
 
   assert.match(shell, /UPDATE_STATUS_KEY = 'gptlockUiUpdateStatus'/);
-  assert.match(shell, /SAFE_CORE_RECONCILE_PHASES = new Set\(\['idle', 'checking', 'ready', 'up_to_date', 'error'\]\)/);
   assert.match(shell, /state\?\.nativeStatus\?\.connected \? state\.nativeStatus\.version : null/);
   assert.match(shell, /coreNode\.textContent = nativeVersion/);
-  assert.match(shell, /nativeVersion,\n        coreVersionReconciledAt/);
   assert.match(shell, /chrome\.storage\.onChanged\.addListener/);
 
   assert.match(migration, /CURRENT_SETTINGS_PAGE = 'settings-v0521\.html'/);

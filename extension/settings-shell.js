@@ -1,7 +1,6 @@
 const SETTINGS_RUNTIME_KEY = 'gptlockSettingsRuntimeInfo';
 const UPDATE_STATUS_KEY = 'gptlockUiUpdateStatus';
 const SETTINGS_REVISION = 'v0521-single-authority-1';
-const SAFE_CORE_RECONCILE_PHASES = new Set(['idle', 'checking', 'ready', 'up_to_date', 'error']);
 
 function getRuntimeState() {
   return new Promise((resolve, reject) => {
@@ -16,27 +15,14 @@ function getRuntimeState() {
 
 let coreReconcileRunning = false;
 async function reconcileDisplayedCoreVersion() {
-  if (coreReconcileRunning) return;
+  const coreNode = document.getElementById('updateCoreVersion');
+  if (!coreNode || coreReconcileRunning) return;
   coreReconcileRunning = true;
   try {
     const state = await getRuntimeState();
     const nativeVersion = state?.nativeStatus?.connected ? state.nativeStatus.version : null;
-    if (!nativeVersion) return;
-
-    const coreNode = document.getElementById('updateCoreVersion');
-    if (coreNode) coreNode.textContent = nativeVersion;
-
-    const stored = await chrome.storage.local.get(UPDATE_STATUS_KEY);
-    const status = stored[UPDATE_STATUS_KEY];
-    if (!status || !SAFE_CORE_RECONCILE_PHASES.has(status.phase)) return;
-    if (status.nativeVersion === nativeVersion) return;
-    await chrome.storage.local.set({
-      [UPDATE_STATUS_KEY]: {
-        ...status,
-        nativeVersion,
-        coreVersionReconciledAt: new Date().toISOString(),
-      },
-    });
+    // Only the updater owns its status record; do not persist a version from this view.
+    if (nativeVersion) coreNode.textContent = nativeVersion;
   } catch {
     // The options/update modules remain authoritative; version reconciliation is display-only.
   } finally {
