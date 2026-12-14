@@ -3,6 +3,9 @@ const HISTORY_ENABLED_KEY = 'gptworkModelVerificationHistoryEnabled';
 const STREAM_CAPTURE_KEY = 'autoVerificationSseCapture';
 
 const asArray = (value) => Array.isArray(value) ? value : [];
+// Persisted history and trimmed logs can include placeholders rather than model records.
+const asModelRows = (value) => asArray(value).filter((item) =>
+  item !== null && typeof item === 'object' && !Array.isArray(item));
 const asText = (value) => value == null ? '' : String(value);
 
 function timeValue(value) {
@@ -16,10 +19,10 @@ function makeSnapshot(value, source, fallbackTime = null) {
     ? value.catalogVerification : value;
   const completedAt = value.completedAt || value.generatedAt || fallbackTime || null;
   const startedAt = value.startedAt || null;
-  const catalogResults = asArray(catalog.results);
-  const savedResults = asArray(value.results);
-  const attempts = asArray(value.attempts);
-  const models = asArray(value.models);
+  const catalogResults = asModelRows(catalog.results);
+  const savedResults = asModelRows(value.results);
+  const attempts = asModelRows(value.attempts);
+  const models = asModelRows(value.models);
   const results = catalogResults.length ? catalogResults : savedResults.length ? savedResults
     : attempts.length ? attempts : models;
   const resultSource = catalogResults.length || savedResults.length ? 'catalog'
@@ -308,9 +311,9 @@ function safeRuntimeEvent(entry) {
   for (const key of allowed) {
     if (Object.hasOwn(details, key)) selected[key] = details[key];
   }
-  if (Array.isArray(details.models)) selected.models = details.models.map(summarizeModelResult);
+  if (Array.isArray(details.models)) selected.models = asModelRows(details.models).map(summarizeModelResult);
   if (entry?.event === 'model_discovery_completed') {
-    selected.results = asArray(details.results).map(summarizeModelResult);
+    selected.results = asModelRows(details.results).map(summarizeModelResult);
     for (const key of Object.keys(catalogCountKeys)) {
       if (Number.isInteger(details[key]) && details[key] >= 0) selected[key] = details[key];
     }
