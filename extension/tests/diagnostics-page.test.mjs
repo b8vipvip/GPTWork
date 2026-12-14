@@ -303,3 +303,26 @@ test('a reused execution tab does not attach an older catalog to an explicitly n
   assert.equal(latest.verified, 0);
   assert.deepEqual(latest.results.map((item) => item.requestId), ['new']);
 });
+
+test('legacy terminal counts remain authoritative when a retained catalog is unpaired or conflicts', () => {
+  const catalog = { component: 'discovery', event: 'model_discovery_completed', timestamp: '2026-11-15T10:00:30Z',
+    details: { tabId: 29, total: 1, requestConfirmed: 1, verified: 1, failed: 0,
+      results: [{ model: 'old', requestId: 'old', verified: true }] } };
+  const start = { component: 'discovery', event: 'model_discovery_started', timestamp: '2026-11-15T10:00:00Z',
+    details: { tabId: 29 } };
+  const terminal = { component: 'discovery', event: 'auto_verify_completed', timestamp: '2026-11-15T10:04:00Z',
+    details: { tabId: 17, executionTabId: 29, outcome: 'partial', catalogTotal: 1,
+      catalogRequestConfirmed: 1, catalogVerified: 0, catalogFailed: 1, models: [{ model: 'new' }] } };
+  const matching = { ...terminal, details: { ...terminal.details, catalogVerified: 1, catalogFailed: 0 } };
+  for (const [logs, model, verified] of [
+    [[catalog, matching], 'new', 1],
+    [[start, catalog, terminal], 'new', 0],
+    [[start, catalog, matching], 'old', 1],
+  ]) {
+    const report = createDiagnosticsReport({ runtimeLogs: logs });
+    for (const current of [report, createDiagnosticsReport({ runtimeLogs: report.runtimeEvents })]) {
+      assert.equal(current.modelVerification.latest.verified, verified);
+      assert.equal(current.modelVerification.latest.results[0].model, model);
+    }
+  }
+});
