@@ -371,3 +371,14 @@ test('diagnostics never graft a conflicting response onto persisted raw serving 
   assert.equal(row.responseVerdict, '');
   assert.equal(row.responseModelIdentity, null);
 });
+
+test('stream summaries do not count placeholders as captured metadata', () => {
+  const report = createDiagnosticsReport({ streamCapture: {
+    entries: [null, false, [], { requestId: 'observed', transport: 'sse', bodyBytes: 12 }],
+    omitted: [{ requestId: 'skipped', reason: 'limit' }, null],
+  } });
+  assert.deepEqual(report.streamCapture.entries.map(({ requestId }) => requestId), ['observed']);
+  assert.equal(report.streamCapture.entries[0].bodyBytes, 12);
+  assert.deepEqual(report.streamCapture.omitted.map(({ requestId }) => requestId), ['skipped']);
+  assert.equal(summarizeStreamCapture([]).available, false);
+});
