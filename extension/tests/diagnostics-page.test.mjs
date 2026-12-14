@@ -326,3 +326,25 @@ test('legacy terminal counts remain authoritative when a retained catalog is unp
     }
   }
 });
+
+test('partial legacy rows do not prevent exporting valid verification evidence', () => {
+  const report = createDiagnosticsReport({
+    historyEnabled: true,
+    history: [
+      { completedAt: '2026-11-15T10:03:00Z', total: 3, verified: 0,
+        results: [null, false, { model: 'valid-history', responseConfirmed: false }] },
+      { completedAt: '2026-11-15T10:01:00Z', catalogVerification: { results: [null] },
+        attempts: [{ model: 'valid-attempt' }] },
+    ],
+    runtimeLogs: [{ component: 'discovery', event: 'auto_verify_completed',
+      timestamp: '2026-11-15T10:04:00Z',
+      details: { catalogTotal: 3, catalogVerified: 0, catalogFailed: 3,
+        models: [null, [], { model: 'valid-log', responseConfirmed: false }] } }],
+  });
+  assert.deepEqual(report.modelVerification.latest.results.map(({ model }) => model), ['valid-log']);
+  assert.equal(report.modelVerification.latest.verified, 0);
+  assert.equal(report.modelVerification.latest.total, 3);
+  assert.deepEqual(report.modelVerification.history.map(({ results }) => results.map(({ model }) => model)),
+    [['valid-history'], ['valid-attempt']]);
+  assert.deepEqual(report.runtimeEvents[0].details.models.map(({ model }) => model), ['valid-log']);
+});
