@@ -291,3 +291,15 @@ test('older publication events preserve missing counts and explicit zero', () =>
   assert.equal(gate.fourGateEligible, 0);
   assert.equal(gate.chatLockSupported, null);
 });
+
+test('a reused execution tab does not attach an older catalog to an explicitly newer run', () => {
+  const { modelVerification: { latest } } = createDiagnosticsReport({ runtimeLogs: [
+    { component: 'discovery', event: 'model_discovery_completed', timestamp: '2026-11-15T10:00:30Z',
+      details: { tabId: 29, total: 1, verified: 1, results: [{ requestId: 'old', verified: true }] } },
+    { component: 'discovery', event: 'auto_verify_completed', timestamp: '2026-11-15T10:04:00Z',
+      details: { executionTabId: 29, startedAt: '2026-11-15T10:03:00Z', outcome: 'partial',
+        catalogTotal: 2, catalogVerified: 0, catalogFailed: 2, models: [{ requestId: 'new' }] } },
+  ] });
+  assert.equal(latest.verified, 0);
+  assert.deepEqual(latest.results.map((item) => item.requestId), ['new']);
+});

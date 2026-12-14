@@ -70,16 +70,21 @@ export function selectLatestVerification({ tabs = [], history = [], runtimeLogs 
       discoveryByTab.set(details.tabId, { startedAt: entry.timestamp });
     }
     if (entry.event === 'model_discovery_completed' && Number.isInteger(details.tabId)) {
-      discoveryByTab.set(details.tabId, { ...discoveryByTab.get(details.tabId), catalog: details });
+      discoveryByTab.set(details.tabId, { ...discoveryByTab.get(details.tabId), catalog: details, catalogCompletedAt: entry.timestamp });
     }
     if (!['auto_verify_completed', 'auto_verify_infrastructure_failed'].includes(entry.event)) continue;
     const discovery = discoveryByTab.get(details.executionTabId);
     discoveryByTab.delete(details.executionTabId);
+    const startedAt = details.startedAt ?? discovery?.startedAt;
+    const catalogCompletedAt = timeValue(discovery?.catalogCompletedAt);
+    const start = timeValue(startedAt);
+    const catalog = discovery?.catalog && (!start || (catalogCompletedAt && catalogCompletedAt >= start))
+      ? discovery.catalog : null;
     const snapshot = makeSnapshot({
       ...details,
-      startedAt: details.startedAt ?? discovery?.startedAt,
+      startedAt,
       outcome: details.outcome ?? 'unverified',
-      catalogVerification: entry.event === 'auto_verify_completed' ? discovery?.catalog : null,
+      catalogVerification: entry.event === 'auto_verify_completed' ? catalog : null,
     }, 'runtime-log', entry.timestamp);
     if (snapshot) candidates.push(snapshot);
   }
