@@ -40,3 +40,7 @@ footer { padding: 22px 4px 0; color: #94a3b8; font-size: 12px; text-align: cente
   h1 { font-size: 25px; }
   .status-grid { grid-template-columns: 1fr; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
