@@ -3,14 +3,6 @@ import './popup-update-recovery.js';
 const POPUP_RUNTIME_KEY = 'gptlockPopupRuntimeInfo';
 const SHELL_REVISION = 'v0513-single-authority-1';
 
-function openUpdateCenter(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  const settingsPage = chrome.runtime.getManifest().options_ui?.page || 'settings-v0521.html';
-  const url = chrome.runtime.getURL(`${settingsPage}#updates-auto`);
-  void chrome.tabs.create({ url }).then(() => window.close());
-}
-
 async function persistRuntimeFingerprint() {
   const payload = {
     schemaVersion: 2,
@@ -29,5 +21,3 @@ async function persistRuntimeFingerprint() {
 }
 
 void persistRuntimeFingerprint();
-
-document.getElementById('checkUpdate')?.addEventListener('click', openUpdateCenter, true);
