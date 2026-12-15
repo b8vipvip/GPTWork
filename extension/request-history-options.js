@@ -6,6 +6,7 @@ const REQUEST_HISTORY_ENABLED_KEY = 'gptworkRequestHistoryEnabled';
 const PAGE_SIZE = 8;
 const elements = {
   enabled: document.getElementById('requestHistoryEnabled'),
+  saveStatus: document.getElementById('requestHistorySaveStatus'),
   body: document.getElementById('requestHistoryBody'),
   empty: document.getElementById('requestHistoryEmpty'),
   count: document.getElementById('requestHistoryCount'),
@@ -23,6 +24,8 @@ let currentPage = 1;
 let currentRecords = [];
 let historyEnabled = false;
 let preferenceReady = false;
+let preferenceWritePending = false;
+let preferenceRevision = 0;
 let historyReadVersion = 0;
 
 function modelLabel(model) {
@@ -172,7 +175,7 @@ elements.next?.addEventListener('click', () => {
 function renderEnabledState() {
   if (elements.enabled) {
     elements.enabled.checked = historyEnabled;
-    elements.enabled.disabled = !preferenceReady;
+    elements.enabled.disabled = !preferenceReady || preferenceWritePending;
   }
   if (elements.tableWrap) elements.tableWrap.hidden = !historyEnabled;
   if (!historyEnabled) {
@@ -180,7 +183,7 @@ function renderEnabledState() {
     currentRecords = [];
     currentPage = 1;
     elements.body?.replaceChildren();
-    if (elements.count) elements.count.textContent = '已关闭 / Off';
+    if (elements.count) elements.count.textContent = preferenceReady ? '已关闭 / Off' : '状态未知 / Unknown';
     if (elements.empty) {
       elements.empty.hidden = false;
       elements.empty.textContent = '请求记录默认关闭；开启后才读取本地日志并生成记录。';
@@ -192,11 +195,44 @@ function renderEnabledState() {
 }
 
 async function setHistoryEnabled(enabled) {
-  if (!preferenceReady) return;
-  historyEnabled = enabled === true;
-  await chrome.storage.local.set({ [REQUEST_HISTORY_ENABLED_KEY]: historyEnabled });
+  if (!preferenceReady || preferenceWritePending) return;
+  const revision = preferenceRevision;
+  const wasEnabled = historyEnabled;
+  let refresh = false;
+  preferenceWritePending = true;
+  if (elements.saveStatus) elements.saveStatus.textContent = '正在保存… / Saving…';
   renderEnabledState();
-  if (historyEnabled) await refreshHistory();
+  try {
+    await chrome.storage.local.set({ [REQUEST_HISTORY_ENABLED_KEY]: enabled === true });
+    if (revision === preferenceRevision) {
+      historyEnabled = enabled === true;
+      refresh = historyEnabled;
+    }
+    if (elements.saveStatus) elements.saveStatus.textContent = '';
+  } catch {
+    if (revision === preferenceRevision) {
+      try {
+        const stored = await chrome.storage.local.get(REQUEST_HISTORY_ENABLED_KEY);
+        if (revision === preferenceRevision) {
+          historyEnabled = stored[REQUEST_HISTORY_ENABLED_KEY] === true;
+          refresh = historyEnabled && !wasEnabled;
+        }
+      } catch {
+        if (revision === preferenceRevision) {
+          // Without authoritative state, do not read or show request history.
+          preferenceReady = false;
+          historyEnabled = false;
+        }
+      }
+    }
+    if (elements.saveStatus) elements.saveStatus.textContent = preferenceReady
+      ? '未能保存请求记录设置，请重试。 / Could not save the request history setting.'
+      : '未能保存或读取请求记录设置，请重新打开设置页。 / Could not confirm the setting. Reopen Settings.';
+  } finally {
+    preferenceWritePending = false;
+    renderEnabledState();
+  }
+  if (refresh) await refreshHistory();
 }
 
 elements.enabled?.addEventListener('change', () => {
@@ -206,6 +242,7 @@ elements.enabled?.addEventListener('change', () => {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
   if (changes[REQUEST_HISTORY_ENABLED_KEY]) {
+    preferenceRevision++;
     preferenceReady = true;
     historyEnabled = changes[REQUEST_HISTORY_ENABLED_KEY].newValue === true;
     renderEnabledState();
@@ -227,13 +264,13 @@ document.addEventListener('visibilitychange', () => {
 
 if (elements.enabled) elements.enabled.disabled = true;
 void chrome.storage.local.get(REQUEST_HISTORY_ENABLED_KEY).then((stored) => {
-  if (preferenceReady) return null;
+  if (preferenceReady || preferenceRevision) return null;
   preferenceReady = true;
   historyEnabled = stored[REQUEST_HISTORY_ENABLED_KEY] === true;
   renderEnabledState();
   if (historyEnabled) return refreshHistory();
   return null;
 }, () => {
-  if (preferenceReady) return;
+  if (preferenceReady || preferenceRevision) return;
   if (elements.empty) elements.empty.textContent = '无法读取请求记录设置；请重新打开设置页后重试。';
 }).catch(() => {});
