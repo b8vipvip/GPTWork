@@ -22,6 +22,7 @@ let historyDirty = false;
 let currentPage = 1;
 let currentRecords = [];
 let historyEnabled = false;
+let preferenceReady = false;
 let historyReadVersion = 0;
 
 function modelLabel(model) {
@@ -169,7 +170,10 @@ elements.next?.addEventListener('click', () => {
 });
 
 function renderEnabledState() {
-  if (elements.enabled) elements.enabled.checked = historyEnabled;
+  if (elements.enabled) {
+    elements.enabled.checked = historyEnabled;
+    elements.enabled.disabled = !preferenceReady;
+  }
   if (elements.tableWrap) elements.tableWrap.hidden = !historyEnabled;
   if (!historyEnabled) {
     historyReadVersion++;
@@ -188,6 +192,7 @@ function renderEnabledState() {
 }
 
 async function setHistoryEnabled(enabled) {
+  if (!preferenceReady) return;
   historyEnabled = enabled === true;
   await chrome.storage.local.set({ [REQUEST_HISTORY_ENABLED_KEY]: historyEnabled });
   renderEnabledState();
@@ -201,6 +206,7 @@ elements.enabled?.addEventListener('change', () => {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
   if (changes[REQUEST_HISTORY_ENABLED_KEY]) {
+    preferenceReady = true;
     historyEnabled = changes[REQUEST_HISTORY_ENABLED_KEY].newValue === true;
     renderEnabledState();
     if (historyEnabled) void refreshHistory().catch(() => {});
@@ -219,12 +225,15 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void refreshIfDirty().catch(() => {});
 });
 
+if (elements.enabled) elements.enabled.disabled = true;
 void chrome.storage.local.get(REQUEST_HISTORY_ENABLED_KEY).then((stored) => {
+  if (preferenceReady) return null;
+  preferenceReady = true;
   historyEnabled = stored[REQUEST_HISTORY_ENABLED_KEY] === true;
   renderEnabledState();
   if (historyEnabled) return refreshHistory();
   return null;
-}).catch(() => {
-  historyEnabled = false;
-  renderEnabledState();
-});
+}, () => {
+  if (preferenceReady) return;
+  if (elements.empty) elements.empty.textContent = '无法读取请求记录设置；请重新打开设置页后重试。';
+}).catch(() => {});
