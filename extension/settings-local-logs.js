@@ -4,9 +4,11 @@ const openButton = document.getElementById('openLocalDiagnostics');
 const count = document.getElementById('localLogCount');
 const message = document.getElementById('localLogMessage');
 let logActionInProgress = false;
+let logViewVersion = 0;
 
 function setLogActionInProgress(value) {
   logActionInProgress = value;
+  if (value) logViewVersion++;
   if (exportButton) exportButton.disabled = value;
   if (clearButton) clearButton.disabled = value;
 }
@@ -28,10 +30,10 @@ function setMessage(text, bad = false) {
   message.className = bad ? 'inline-message bad' : 'inline-message good';
 }
 
-async function readLogs() {
+async function readLogs(viewVersion = logViewVersion) {
   const result = await sendMessage({ type: 'GPTLOCK_GET_RUNTIME_LOGS' });
   const logs = Array.isArray(result?.logs) ? result.logs : [];
-  if (count) count.textContent = `${logs.length} / 2000`;
+  if (count && viewVersion === logViewVersion) count.textContent = `${logs.length} / 2000`;
   return logs;
 }
 
@@ -76,6 +78,7 @@ async function clearLogs() {
     setMessage('本地运行日志已清空 / Local runtime logs cleared.');
   } catch (error) {
     setMessage(`清空失败 / Clear failed: ${error.message}`, true);
+    await readLogs().catch(() => {});
   } finally {
     setLogActionInProgress(false);
   }
@@ -87,4 +90,7 @@ openButton?.addEventListener('click', () => {
   void sendMessage({ type: 'GPTLOCK_OPEN_DIAGNOSTICS' }).catch((error) => setMessage(error.message, true));
 });
 
-void readLogs().catch((error) => setMessage(`读取本地日志失败：${error.message}`, true));
+const initialViewVersion = logViewVersion;
+void readLogs(initialViewVersion).catch((error) => {
+  if (initialViewVersion === logViewVersion) setMessage(`读取本地日志失败：${error.message}`, true);
+});
