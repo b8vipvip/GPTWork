@@ -45,6 +45,7 @@ jobs:
           action="$(PYTHONPATH=.github python -m gptauto.executor "$state")"
           echo "$action" | tee /tmp/gptauto-action.json
           echo "action=$(jq -r '.action' <<<"$action")" >> "$GITHUB_OUTPUT"
+          echo "draft-wait=$(jq -r '.draft_wait // false' <<<"$action")" >> "$GITHUB_OUTPUT"
           echo "task-id=$(jq -r '.task_id' <<<"$action")" >> "$GITHUB_OUTPUT"
           echo "pr-number=$(jq -r '.pr_number // empty' <<<"$action")" >> "$GITHUB_OUTPUT"
           echo "head-sha=$(jq -r '.head_sha // empty' <<<"$action")" >> "$GITHUB_OUTPUT"
@@ -341,7 +342,7 @@ jobs:
           echo "Completion lease remains active for $TASK_ID; current decision is $ACTION." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish foreground completion guard
-        if: ${{ steps.state.outputs.lease-active == 'true' && steps.state.outputs.pr-number != '' }}
+        if: ${{ steps.state.outputs.lease-active == 'true' && steps.state.outputs.pr-number != '' && steps.state.outputs.draft-wait != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}

@@ -240,6 +240,7 @@ jobs:
           fi
 
           PR_HEAD_SHA=""
+          PR_DRAFT=""
           PR_CI_STATUS=""
           PR_CI_CONCLUSION=""
           PR_CI_RUN_ID=""
@@ -266,6 +267,7 @@ jobs:
             PR_TITLE="$(jq -r '.title // ""' <<<"$pr_json")"
             PR_BODY="$(jq -r '.body // ""' <<<"$pr_json")"
             PR_STATE="$(jq -r '.state // ""' <<<"$pr_json")"
+            PR_DRAFT="$(jq -r 'if (.draft | type) == "boolean" then .draft else "" end' <<<"$pr_json")"
             PR_MERGED="$(jq -r 'if .merged_at then "true" else "false" end' <<<"$pr_json")"
             MERGE_SHA="$(jq -r '.merge_commit_sha // ""' <<<"$pr_json")"
             PR_HEAD_SHA="$(jq -r '.head.sha // ""' <<<"$pr_json")"
@@ -310,7 +312,7 @@ jobs:
           PYTHONPATH=.github python -m gptauto.observer capture \
             --event "$EVENT_NAME" --repo "$REPOSITORY" --default-branch "$DEFAULT_BRANCH" \
             --branch "$REF_NAME" --head-sha "$HEAD_SHA" --pr-number "$PR_NUMBER" \
-            --pr-title "$PR_TITLE" --pr-body "$PR_BODY" --pr-state "$PR_STATE" --pr-merged "$PR_MERGED" \
+            --pr-title "$PR_TITLE" --pr-body "$PR_BODY" --pr-state "$PR_STATE" --pr-merged "$PR_MERGED" --pr-draft "$PR_DRAFT" \
             --merge-sha "$MERGE_SHA" --run-id "$RUN_ID" --actor "$ACTOR" \
             --workflow-name "$WORKFLOW_NAME" --workflow-conclusion "$WORKFLOW_CONCLUSION" \
             --release-tag "$RELEASE_TAG" --release-state "$RELEASE_STATE" \
