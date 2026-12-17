@@ -905,15 +905,15 @@ export function createAccountSystem({
       fail(400, 'INVALID_PICKER_MODE', 'Picker 必须选择 A、B 或不指定');
     }
     const enabled = input.enabled !== false;
-    if (db.prepare('SELECT 1 FROM shared_model_catalog WHERE model_id=?').get(model)) {
-      fail(409, 'MODEL_ALREADY_EXISTS', '该模型已存在于活动目录');
-    }
-    if (db.prepare('SELECT 1 FROM shared_model_catalog_trash WHERE model_id=?').get(model)) {
-      fail(409, 'MODEL_IN_TRASH', '该模型已在回收站，请先还原后再编辑');
-    }
     const stamp = nowIso();
     db.exec('BEGIN IMMEDIATE');
     try {
+      if (db.prepare('SELECT 1 FROM shared_model_catalog WHERE model_id=?').get(model)) {
+        fail(409, 'MODEL_ALREADY_EXISTS', '该模型已存在于活动目录');
+      }
+      if (db.prepare('SELECT 1 FROM shared_model_catalog_trash WHERE model_id=?').get(model)) {
+        fail(409, 'MODEL_IN_TRASH', '该模型已在回收站，请先还原后再编辑');
+      }
       db.prepare(`INSERT INTO shared_model_catalog(
         model_id,display_name,picker_mode,first_seen_at,last_seen_at,enabled,discovered_count,catalog_source
       ) VALUES(?,?,?,?,?,?,0,'manual')`).run(model,label,pickerMode,stamp,stamp,enabled?1:0);
