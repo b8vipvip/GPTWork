@@ -12,11 +12,23 @@ const elements = {
   prev: document.getElementById('modelVerificationHistoryPrev'),
   next: document.getElementById('modelVerificationHistoryNext'),
   pageInfo: document.getElementById('modelVerificationHistoryPageInfo'),
+  message: document.getElementById('modelVerificationHistoryMessage'),
 };
 let currentPage = 1;
 let currentRecords = [];
 let historyEnabled = false;
 let historyVersion = 0;
+let preferenceVersion = 0;
+let preferenceKnown = false;
+let savingPreference = false;
+
+function updatePreferenceControl() {
+  if (elements.enabled) elements.enabled.disabled = !preferenceKnown || savingPreference;
+}
+
+function setPreferenceMessage(value) {
+  if (elements.message) elements.message.textContent = value;
+}
 
 function formatTime(value) {
   const date = new Date(value || '');
@@ -96,6 +108,7 @@ async function loadHistory() {
   }
 }
 function renderEnabledState() {
+  updatePreferenceControl();
   if (elements.enabled) elements.enabled.checked = historyEnabled;
   if (elements.list) elements.list.hidden = !historyEnabled;
   if (elements.clear) elements.clear.hidden = !historyEnabled;
@@ -116,11 +129,26 @@ function renderEnabledState() {
 }
 
 async function setHistoryEnabled(enabled) {
-  historyVersion++;
-  historyEnabled = enabled === true;
-  await chrome.storage.local.set({ [MODEL_VERIFICATION_HISTORY_ENABLED_KEY]: historyEnabled });
-  renderEnabledState();
-  if (historyEnabled) await loadHistory();
+  if (!preferenceKnown || savingPreference) return;
+  const version = ++preferenceVersion;
+  const desired = enabled === true;
+  savingPreference = true;
+  updatePreferenceControl();
+  setPreferenceMessage('');
+  try {
+    await chrome.storage.local.set({ [MODEL_VERIFICATION_HISTORY_ENABLED_KEY]: desired });
+    if (version !== preferenceVersion) return;
+    historyEnabled = desired;
+    renderEnabledState();
+    if (historyEnabled) void loadHistory();
+  } catch {
+    if (version !== preferenceVersion) return;
+    if (elements.enabled) elements.enabled.checked = historyEnabled;
+    setPreferenceMessage('未能保存记录设置；保留原设置。');
+  } finally {
+    savingPreference = false;
+    updatePreferenceControl();
+  }
 }
 
 elements.enabled?.addEventListener('change', () => {
@@ -140,7 +168,10 @@ elements.next?.addEventListener('click', () => { currentPage += 1; renderHistory
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
   if (changes[MODEL_VERIFICATION_HISTORY_ENABLED_KEY]) {
+    preferenceVersion++;
     historyVersion++;
+    preferenceKnown = true;
+    setPreferenceMessage('');
     historyEnabled = changes[MODEL_VERIFICATION_HISTORY_ENABLED_KEY].newValue === true;
     renderEnabledState();
     if (historyEnabled) void loadHistory();
@@ -150,15 +181,16 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   historyVersion++;
   currentPage = 1; renderHistory(changes[MODEL_VERIFICATION_HISTORY_KEY].newValue);
 });
-const initialHistoryVersion = historyVersion;
+updatePreferenceControl();
+const initialPreferenceVersion = preferenceVersion;
 void chrome.storage.local.get(MODEL_VERIFICATION_HISTORY_ENABLED_KEY).then((stored) => {
-  if (initialHistoryVersion !== historyVersion) return null;
+  if (initialPreferenceVersion !== preferenceVersion) return null;
+  preferenceKnown = true;
   historyEnabled = stored[MODEL_VERIFICATION_HISTORY_ENABLED_KEY] === true;
   renderEnabledState();
   if (historyEnabled) return loadHistory();
   return null;
 }).catch(() => {
-  if (initialHistoryVersion !== historyVersion) return;
-  historyEnabled = false;
-  renderEnabledState();
+  if (initialPreferenceVersion !== preferenceVersion) return;
+  setPreferenceMessage('无法读取记录设置；请重新打开设置页后重试。');
 });
