@@ -212,7 +212,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 async function refreshIfDirty() {
   if (!historyEnabled || !historyDirty) return;
   historyDirty = false;
-  await refreshHistory();
+  const refresh = refreshHistory();
+  const version = historyReadVersion;
+  try {
+    await refresh;
+  } catch {
+    // Only a failed current read needs a later focus/visibility retry.
+    if (historyEnabled && version === historyReadVersion) historyDirty = true;
+  }
 }
 window.addEventListener('focus', () => void refreshIfDirty().catch(() => {}));
 document.addEventListener('visibilitychange', () => {
