@@ -69,7 +69,9 @@ async function init() {
   el.release.addEventListener('click', openManagedStore);
 
   const state = await runtimeState();
-  el.core.textContent = state?.nativeStatus?.version || (state?.nativeStatus?.connected ? '已连接' : '离线');
+  const core = state?.nativeStatus;
+  el.core.textContent = core?.version || (core?.connected === true ? '已连接'
+    : core?.connected === false ? '离线' : '状态不可用');
 }
 
 void init();
