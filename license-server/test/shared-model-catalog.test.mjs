@@ -140,7 +140,7 @@ test('manual model verification status is independently editable and keeps four-
   assert.match(accountSystem, /'INVALID_MODEL_VERIFICATION_STATUS'/);
   assert.match(accountSystem, /verification_status_override=excluded\.verification_status_override/);
   assert.match(accountSystem, /trash\.verification_status_override \|\| 'auto'/);
-  assert.match(accountSystem, /current\.verification_status_override \|\| 'auto',deletedAt/);
+  assert.match(accountSystem, /current\.verification_status_override \|\| 'auto',current\.catalog_source \|\| 'discovered',deletedAt/);
   assert.match(adminHtml, /<th>验证状态<\/th>/);
   assert.match(adminJs, /data-field="verificationStatusOverride"/);
   assert.match(adminJs, /data-action="verification"/);
