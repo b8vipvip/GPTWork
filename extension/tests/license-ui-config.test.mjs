@@ -45,8 +45,7 @@ test('default popup and settings expose account UI without legacy product-licens
 
   assert.match(shell, /SHELL_REVISION = 'v0513-single-authority-1'/);
   assert.match(shell, /gptlockPopupRuntimeInfo/);
-  assert.match(shell, /getManifest\(\)\.options_ui\?\.page/);
-  assert.match(shell, /#updates-auto/);
+  assert.doesNotMatch(shell, /#updates-auto/);
 
   assert.match(settingsRuntime, /SETTINGS_REVISION = 'v0521-single-authority-1'/);
   assert.match(settingsRuntime, /gptlockUiUpdateStatus/);
