@@ -159,6 +159,16 @@ test('administrator can edit verification status without falsifying four-stage p
     assert.equal(mergedManual.discoveredCount, 1);
     assert.equal(mergedManual.accountCount, 1);
     assert.equal(mergedManual.verifiedAccountCount, 0);
+    const manualDeleted = await request(base, '/admin/api/account/model-catalog', {
+      method: 'DELETE', headers: adminHeaders, body: { model: 'gpt-6-manual-test' },
+    });
+    assert.equal(manualDeleted.status, 200);
+    assert.equal(manualDeleted.data.trash.find((item) => item.model === 'gpt-6-manual-test').catalogSource, 'mixed');
+    const manualRestored = await request(base, '/admin/api/account/model-catalog/restore', {
+      method: 'POST', headers: adminHeaders, body: { model: 'gpt-6-manual-test' },
+    });
+    assert.equal(manualRestored.status, 200);
+    assert.equal(manualRestored.data.models.find((item) => item.model === 'gpt-6-manual-test').catalogSource, 'mixed');
     const enabledCatalog = await clientCatalog();
     assert.equal(enabledCatalog.status, 200);
     assert.equal(row(enabledCatalog.data).verificationStatus, 'verified');
