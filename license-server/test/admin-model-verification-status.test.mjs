@@ -80,6 +80,24 @@ test('administrator can edit verification status without falsifying four-stage p
     assert.equal(adminLogin.status, 200);
     const adminHeaders = { cookie: adminLogin.headers.get('set-cookie').split(';')[0] };
     const getAdmin = () => request(base, '/admin/api/account/model-catalog', { headers: adminHeaders });
+    const manualCreate = await request(base, '/admin/api/account/model-catalog', {
+      method: 'POST', headers: adminHeaders,
+      body: { model: 'gpt-6-manual-test', label: 'GPT-6 手动测试', pickerMode: 'A', enabled: true },
+    });
+    assert.equal(manualCreate.status, 201);
+    const manualRow = manualCreate.data.models.find((item) => item.model === 'gpt-6-manual-test');
+    assert.equal(manualRow.catalogSource, 'manual');
+    assert.equal(manualRow.enabled, true);
+    assert.equal(manualRow.discoveredCount, 0);
+    assert.equal(manualRow.accountCount, 0);
+    assert.equal(manualRow.clientEligible, false);
+    assert.equal(manualRow.lockSelectable, true);
+    const duplicateManual = await request(base, '/admin/api/account/model-catalog', {
+      method: 'POST', headers: adminHeaders,
+      body: { model: 'GPT-6-MANUAL-TEST', label: 'duplicate' },
+    });
+    assert.equal(duplicateManual.status, 409);
+    assert.equal(duplicateManual.data.error.code, 'MODEL_ALREADY_EXISTS');
     const putAdmin = (body) => request(base, '/admin/api/account/model-catalog', {
       method: 'PUT', headers: adminHeaders, body: { model: 'gpt-6-status-test', ...body },
     });
@@ -124,6 +142,23 @@ test('administrator can edit verification status without falsifying four-stage p
     assert.equal(clientLogin.status, 200);
     const clientHeaders = { origin: ORIGIN, authorization: `Bearer ${clientLogin.data.sessionToken}` };
     const clientCatalog = () => request(base, '/api/v1/account/model-catalog', { headers: clientHeaders });
+    const exposedManual = await clientCatalog();
+    const exposedManualRow = exposedManual.data.models.find((item) => item.model === 'gpt-6-manual-test');
+    assert.equal(exposedManualRow.catalogSource, 'manual');
+    assert.equal(exposedManualRow.lockSelectable, true);
+    const discoveredManual = await request(base, '/api/v1/account/model-catalog', {
+      method: 'POST', headers: clientHeaders,
+      body: { models: [{ model: 'gpt-6-manual-test', label: 'Discovered label must not replace manual label', pickerMode: 'B' }] },
+    });
+    assert.equal(discoveredManual.status, 200);
+    const afterDiscovery = await getAdmin();
+    const mergedManual = afterDiscovery.data.models.find((item) => item.model === 'gpt-6-manual-test');
+    assert.equal(mergedManual.catalogSource, 'mixed');
+    assert.equal(mergedManual.label, 'GPT-6 手动测试');
+    assert.equal(mergedManual.pickerMode, 'A');
+    assert.equal(mergedManual.discoveredCount, 1);
+    assert.equal(mergedManual.accountCount, 1);
+    assert.equal(mergedManual.verifiedAccountCount, 0);
     const enabledCatalog = await clientCatalog();
     assert.equal(enabledCatalog.status, 200);
     assert.equal(row(enabledCatalog.data).verificationStatus, 'verified');
