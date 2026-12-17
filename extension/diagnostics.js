@@ -234,7 +234,12 @@ async function refresh() {
     const localLogs = objectData(logsResult)?.logs;
     const logs = Array.isArray(localLogs) ? localLogs
       : Array.isArray(bundle.runtimeLogs) ? bundle.runtimeLogs : [];
-    const stored = objectData(storageResult) || {};
+    const localSettings = objectData(storageResult);
+    if (!fullBundle && !Array.isArray(localLogs) && !localSettings) {
+      currentReport = null;
+      throw new Error('完整诊断包、本地日志和设置均不可用');
+    }
+    const stored = localSettings || {};
     const historyEnabled = stored[DIAGNOSTICS_STORAGE_KEYS.historyEnabled] === true;
     const history = Array.isArray(stored[DIAGNOSTICS_STORAGE_KEYS.history])
       ? stored[DIAGNOSTICS_STORAGE_KEYS.history] : [];
