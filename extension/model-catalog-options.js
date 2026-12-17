@@ -196,7 +196,10 @@
     }
   }
 
+  let refreshVersion = 0;
+
   async function refresh() {
+    const version = ++refreshVersion;
     const stored = await chrome.storage.sync.get([
       STORAGE_KEY,
       EVIDENCE_STORAGE_KEY,
@@ -204,6 +207,7 @@
       SHARED_KNOWN_MODELS_KEY,
       'policy',
     ]);
+    if (version !== refreshVersion) return;
     const shared = (Array.isArray(stored[SHARED_KNOWN_MODELS_KEY]) ? stored[SHARED_KNOWN_MODELS_KEY] : [])
       .map((item) => ({ ...item, model: normalizeConcreteModelId(item?.model) }))
       .filter((item) => item.model && item.enabled === true);
@@ -245,6 +249,7 @@
         patch.policy = { ...stored.policy, lockedModels };
       }
       await chrome.storage.sync.set(patch);
+      if (version !== refreshVersion) return;
     }
 
     for (const item of shared) appendSharedChoice(item, lockedModels);
