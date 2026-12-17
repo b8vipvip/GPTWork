@@ -9,6 +9,7 @@ const el = {
 let account = null;
 let config = null;
 let security = { devices: [], sessions: [] };
+let accountLoadVersion = 0;
 
 function sendMessage(message) {
   return new Promise((resolve, reject) => {
@@ -120,19 +121,26 @@ function renderAccount() {
 }
 
 async function load() {
+  const version = ++accountLoadVersion;
   try {
     const [state, remoteConfig] = await Promise.all([
       sendMessage({ type: 'GPTLOCK_GET_STATE' }),
       sendMessage({ type: 'GPTLOCK_ACCOUNT_CONFIG' }),
     ]);
-    account = state.account || { authenticated: false };
-    config = remoteConfig;
-    security = account.authenticated
+    if (version !== accountLoadVersion) return false;
+    const nextAccount = state.account || { authenticated: false };
+    const nextSecurity = nextAccount.authenticated
       ? (await sendMessage({ type: 'GPTLOCK_ACCOUNT_SECURITY' })).security || { devices: [], sessions: [] }
       : { devices: [], sessions: [] };
+    if (version !== accountLoadVersion) return false;
+    account = nextAccount;
+    config = remoteConfig;
+    security = nextSecurity;
     renderAccount();
+    return true;
   } catch (error) {
-    message(el.orderMessage, error.message, 'bad');
+    if (version === accountLoadVersion) message(el.orderMessage, error.message, 'bad');
+    return false;
   }
 }
 
@@ -206,4 +214,4 @@ el.upgradeButton?.addEventListener('click', () => { if (account?.entitlement?.li
 el.upgradeClose?.addEventListener('click', () => el.upgradeDialog?.close());
 el.upgradeDialog?.addEventListener('click', (event) => { if (event.target === el.upgradeDialog) el.upgradeDialog.close(); });
 el.refresh.addEventListener('click', () => void load());
-void load().then(() => { if (location.hash === '#upgrade' && account?.authenticated && account?.entitlement?.limitsEnabled !== false) { renderPlans(); el.upgradeDialog?.showModal(); } });
+void load().then((loaded) => { if (loaded && location.hash === '#upgrade' && account?.authenticated && account?.entitlement?.limitsEnabled !== false) { renderPlans(); el.upgradeDialog?.showModal(); } });
