@@ -31,3 +31,12 @@ test('local help button opens an extension-bundled help page', async () => {
   assert.match(script, /chrome\.runtime\.getURL\('help\.html'\)/);
   assert.match(script, /chrome\.tabs\.create\(\{ url \}\)/);
 });
+
+test('troubleshooting links directly to the bundled diagnostics summary export', async () => {
+  const help = await readFile(helpUrl, 'utf8');
+  const troubleshooting = help.split('<section id="troubleshoot" class="card">')[1].split('</section>')[0];
+  const diagnosticLink = troubleshooting.match(/<a href="(diagnostics\.html)">打开诊断中心<\/a>/);
+  assert.ok(diagnosticLink, 'the help instructions need a resolvable diagnostics link');
+  const diagnostics = await readFile(new URL(diagnosticLink[1], helpUrl), 'utf8');
+  assert.match(diagnostics, /id="export"[^>]*>导出脱敏摘要<\/button>/);
+});
