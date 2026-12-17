@@ -12,6 +12,11 @@ const adminJs = await readFile(new URL('../public/admin-models.js', import.meta.
 test('shared model catalog separates native discovery from Chat cross-mode compatibility', () => {
   assert.match(accountSystem, /CREATE TABLE IF NOT EXISTS shared_model_catalog/);
   assert.match(accountSystem, /CREATE TABLE IF NOT EXISTS shared_model_catalog_state/);
+  assert.match(accountSystem, /catalog_source TEXT NOT NULL DEFAULT 'discovered'/);
+  assert.match(accountSystem, /function createManualSharedModelCatalog/);
+  assert.match(accountSystem, /admin_shared_model_created_manual/);
+  assert.match(accountSystem, /MODEL_ALREADY_EXISTS/);
+  assert.match(accountSystem, /MODEL_IN_TRASH/);
   assert.match(accountSystem, /CREATE TABLE IF NOT EXISTS shared_model_account_seen/);
   assert.match(accountSystem, /native_request_model/);
   assert.match(accountSystem, /native_response_model/);
@@ -71,6 +76,13 @@ test('admin model management supports batch delete and recycle-bin restore witho
 test('admin model management can edit, disable and delete uploaded models', () => {
   assert.match(accountSystem, /\/admin\/api\/account\/model-catalog/);
   assert.match(adminHtml, /<h1>模型管理<\/h1>/);
+  assert.match(adminHtml, /<h2>手动添加模型<\/h2>/);
+  assert.match(adminHtml, /id="manualModelId"/);
+  assert.match(adminHtml, /id="manualModelLabel"/);
+  assert.match(adminHtml, /id="manualModelPicker"/);
+  assert.match(adminHtml, /id="manualModelEnabled"/);
+  assert.match(adminJs, /method:'POST'/);
+  assert.match(adminJs, /catalogSource/);
   assert.match(adminHtml, /账户证据/);
   assert.match(adminHtml, /原生协议/);
   assert.match(adminHtml, /Chat 锁定协议/);
@@ -128,7 +140,7 @@ test('manual model verification status is independently editable and keeps four-
   assert.match(accountSystem, /'INVALID_MODEL_VERIFICATION_STATUS'/);
   assert.match(accountSystem, /verification_status_override=excluded\.verification_status_override/);
   assert.match(accountSystem, /trash\.verification_status_override \|\| 'auto'/);
-  assert.match(accountSystem, /current\.verification_status_override \|\| 'auto',deletedAt/);
+  assert.match(accountSystem, /current\.verification_status_override \|\| 'auto',current\.catalog_source \|\| 'discovered',deletedAt/);
   assert.match(adminHtml, /<th>验证状态<\/th>/);
   assert.match(adminJs, /data-field="verificationStatusOverride"/);
   assert.match(adminJs, /data-action="verification"/);

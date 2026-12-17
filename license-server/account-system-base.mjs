@@ -247,7 +247,9 @@ export function createAccountSystem({
     first_seen_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL,
     verification_status_override TEXT NOT NULL DEFAULT 'auto'
-      CHECK(verification_status_override IN ('auto','verified','pending','failed'))
+      CHECK(verification_status_override IN ('auto','verified','pending','failed')),
+    catalog_source TEXT NOT NULL DEFAULT 'discovered'
+      CHECK(catalog_source IN ('discovered','manual','mixed'))
   ) STRICT;
   CREATE TABLE IF NOT EXISTS shared_model_catalog_state (
     id INTEGER PRIMARY KEY CHECK(id=1),
@@ -270,6 +272,8 @@ export function createAccountSystem({
     discovered_count INTEGER NOT NULL DEFAULT 0 CHECK(discovered_count >= 0),
     verification_status_override TEXT NOT NULL DEFAULT 'auto'
       CHECK(verification_status_override IN ('auto','verified','pending','failed')),
+    catalog_source TEXT NOT NULL DEFAULT 'discovered'
+      CHECK(catalog_source IN ('discovered','manual','mixed')),
     deleted_at TEXT NOT NULL
   ) STRICT;
   CREATE TABLE IF NOT EXISTS shared_model_account_seen_trash (
@@ -342,6 +346,10 @@ export function createAccountSystem({
   ensureColumn('shared_model_catalog', 'enabled', 'enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1))');
   ensureColumn('shared_model_catalog', 'verification_status_override',
     "verification_status_override TEXT NOT NULL DEFAULT 'auto' CHECK(verification_status_override IN ('auto','verified','pending','failed'))");
+  ensureColumn('shared_model_catalog', 'catalog_source',
+    "catalog_source TEXT NOT NULL DEFAULT 'discovered' CHECK(catalog_source IN ('discovered','manual','mixed'))");
+  ensureColumn('shared_model_catalog_trash', 'catalog_source',
+    "catalog_source TEXT NOT NULL DEFAULT 'discovered' CHECK(catalog_source IN ('discovered','manual','mixed'))");
   ensureColumn('shared_model_catalog_trash', 'verification_status_override',
     "verification_status_override TEXT NOT NULL DEFAULT 'auto' CHECK(verification_status_override IN ('auto','verified','pending','failed'))");
   ensureColumn('shared_model_catalog', 'discovered_count', 'discovered_count INTEGER NOT NULL DEFAULT 0 CHECK(discovered_count >= 0)');
@@ -576,7 +584,7 @@ export function createAccountSystem({
     if (clientEligibleOnly) filters.push('c.enabled=1');
     const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
     return db.prepare(`SELECT
-        c.model_id,c.display_name,c.picker_mode,c.enabled,c.verification_status_override,c.discovered_count,c.verified_count,c.chat_lock_verified_count,
+        c.model_id,c.display_name,c.picker_mode,c.enabled,c.verification_status_override,c.catalog_source,c.discovered_count,c.verified_count,c.chat_lock_verified_count,
         c.native_request_model,c.native_response_model,c.chat_transport_model,c.chat_response_model,
         c.first_seen_at,c.last_seen_at,
         (SELECT COUNT(*) FROM shared_model_account_seen s WHERE s.model_id=c.model_id) AS account_count,
@@ -615,6 +623,7 @@ export function createAccountSystem({
         // Manual status is an administrative annotation, never fabricated
         // account proof or a second gate on the front-end lockable catalog.
         verificationStatusOverride: row.verification_status_override || 'auto',
+        catalogSource: row.catalog_source || 'discovered',
         verificationStatus: row.verification_status_override !== 'auto'
           ? row.verification_status_override
           : (Number(row.client_eligible_account_count || 0) > 0 ? 'verified' : 'pending'),
@@ -627,7 +636,7 @@ export function createAccountSystem({
 
   function sharedModelCatalogTrash() {
     return db.prepare(`SELECT
-        c.model_id,c.display_name,c.picker_mode,c.enabled,c.verification_status_override,c.discovered_count,c.verified_count,c.chat_lock_verified_count,
+        c.model_id,c.display_name,c.picker_mode,c.enabled,c.verification_status_override,c.catalog_source,c.discovered_count,c.verified_count,c.chat_lock_verified_count,
         c.native_request_model,c.native_response_model,c.chat_transport_model,c.chat_response_model,
         c.first_seen_at,c.last_seen_at,c.deleted_at,
         (SELECT COUNT(*) FROM shared_model_account_seen_trash s WHERE s.model_id=c.model_id) AS account_count,
@@ -653,6 +662,7 @@ export function createAccountSystem({
         verifiedAccountCount: Number(row.verified_account_count || 0),
         chatLockVerifiedAccountCount: Number(row.chat_lock_verified_account_count || 0),
         verificationStatusOverride: row.verification_status_override || 'auto',
+        catalogSource: row.catalog_source || 'discovered',
         firstSeenAt: row.first_seen_at,
         lastSeenAt: row.last_seen_at,
         deletedAt: row.deleted_at,
@@ -703,7 +713,8 @@ export function createAccountSystem({
       native_response_model=COALESCE(?,native_response_model),
       chat_transport_model=COALESCE(?,chat_transport_model),
       chat_response_model=COALESCE(?,chat_response_model),
-      discovered_count=discovered_count+1,last_seen_at=?
+      discovered_count=discovered_count+1,last_seen_at=?,
+      catalog_source=CASE WHEN catalog_source='manual' THEN 'mixed' ELSE catalog_source END
       WHERE model_id=?`);
     const seenSelect = db.prepare(`SELECT
       request_confirmed,response_confirmed,chat_lock_request_confirmed,chat_lock_response_confirmed,
@@ -786,8 +797,10 @@ export function createAccountSystem({
           );
           catalogChanged = true;
         } else {
-          const nextLabel = label || current.display_name || '';
-          const nextPickerMode = pickerMode || current.picker_mode || null;
+          const preserveManualMetadata = ['manual', 'mixed'].includes(current.catalog_source);
+          const nextLabel = preserveManualMetadata ? current.display_name : (label || current.display_name || '');
+          const nextPickerMode = preserveManualMetadata ? (current.picker_mode || null) : (pickerMode || current.picker_mode || null);
+          if (current.catalog_source === 'manual') catalogChanged = true;
           if (
             nextLabel !== current.display_name
             || nextPickerMode !== (current.picker_mode || null)
@@ -878,6 +891,45 @@ export function createAccountSystem({
       trash: sharedModelCatalogTrash(),
     };
   }
+
+  function createManualSharedModelCatalog(input = {}) {
+    const model = normalizeSharedModelId(input.model);
+    if (!model) fail(400, 'INVALID_MODEL', '模型 ID 只能包含字母、数字、点、下划线、冒号或连字符，且不能为 auto');
+    const rawLabel = String(input.label ?? '').replace(/\s+/g, ' ').trim();
+    if (rawLabel.length > 120) fail(400, 'INVALID_MODEL_LABEL', '显示名称不能超过 120 个字符');
+    const label = rawLabel || model;
+    const pickerMode = input.pickerMode === undefined || input.pickerMode === '' || input.pickerMode === null
+      ? null
+      : input.pickerMode;
+    if (pickerMode !== null && !['A', 'B'].includes(pickerMode)) {
+      fail(400, 'INVALID_PICKER_MODE', 'Picker 必须选择 A、B 或不指定');
+    }
+    const enabled = input.enabled !== false;
+    const stamp = nowIso();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (db.prepare('SELECT 1 FROM shared_model_catalog WHERE model_id=?').get(model)) {
+        fail(409, 'MODEL_ALREADY_EXISTS', '该模型已存在于活动目录');
+      }
+      if (db.prepare('SELECT 1 FROM shared_model_catalog_trash WHERE model_id=?').get(model)) {
+        fail(409, 'MODEL_IN_TRASH', '该模型已在回收站，请先还原后再编辑');
+      }
+      db.prepare(`INSERT INTO shared_model_catalog(
+        model_id,display_name,picker_mode,first_seen_at,last_seen_at,enabled,discovered_count,catalog_source
+      ) VALUES(?,?,?,?,?,?,0,'manual')`).run(model,label,pickerMode,stamp,stamp,enabled?1:0);
+      bumpSharedModelCatalogGeneration();
+      db.exec('COMMIT');
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch {}
+      throw error;
+    }
+    return {
+      model,
+      generation: sharedModelCatalogGeneration(),
+      models: sharedModelCatalog({ includeDisabled: true }),
+      trash: sharedModelCatalogTrash(),
+    };
+  }
   function normalizeSharedModelList(values) {
     const raw = Array.isArray(values) ? values : [values];
     return [...new Set(raw.slice(0, 256).map(normalizeSharedModelId).filter(Boolean))];
@@ -890,8 +942,8 @@ export function createAccountSystem({
     const selectEvidence = db.prepare('SELECT * FROM shared_model_account_seen WHERE model_id=? ORDER BY user_id');
     const saveTrash = db.prepare(`INSERT INTO shared_model_catalog_trash(
         model_id,display_name,picker_mode,native_request_model,native_response_model,chat_transport_model,chat_response_model,
-        verified_count,chat_lock_verified_count,first_seen_at,last_seen_at,enabled,discovered_count,verification_status_override,deleted_at
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        verified_count,chat_lock_verified_count,first_seen_at,last_seen_at,enabled,discovered_count,verification_status_override,catalog_source,deleted_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(model_id) DO UPDATE SET
         display_name=excluded.display_name,picker_mode=excluded.picker_mode,
         native_request_model=excluded.native_request_model,native_response_model=excluded.native_response_model,
@@ -900,6 +952,7 @@ export function createAccountSystem({
         first_seen_at=excluded.first_seen_at,last_seen_at=excluded.last_seen_at,enabled=excluded.enabled,
         discovered_count=excluded.discovered_count,
         verification_status_override=excluded.verification_status_override,
+        catalog_source=excluded.catalog_source,
         deleted_at=excluded.deleted_at`);
     const clearTrashEvidence = db.prepare('DELETE FROM shared_model_account_seen_trash WHERE model_id=?');
     const saveTrashEvidence = db.prepare(`INSERT OR REPLACE INTO shared_model_account_seen_trash(
@@ -922,7 +975,7 @@ export function createAccountSystem({
           current.model_id,current.display_name,current.picker_mode,current.native_request_model,current.native_response_model,
           current.chat_transport_model,current.chat_response_model,current.verified_count,current.chat_lock_verified_count,
           current.first_seen_at,current.last_seen_at,current.enabled,current.discovered_count,
-          current.verification_status_override || 'auto',deletedAt,
+          current.verification_status_override || 'auto',current.catalog_source || 'discovered',deletedAt,
         );
         clearTrashEvidence.run(model);
         for (const row of selectEvidence.all(model)) {
@@ -965,8 +1018,8 @@ export function createAccountSystem({
     const userExists = db.prepare('SELECT id FROM users WHERE id=?');
     const restoreCatalog = db.prepare(`INSERT INTO shared_model_catalog(
         model_id,display_name,picker_mode,native_request_model,native_response_model,chat_transport_model,chat_response_model,
-        verified_count,chat_lock_verified_count,first_seen_at,last_seen_at,enabled,discovered_count,verification_status_override
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+        verified_count,chat_lock_verified_count,first_seen_at,last_seen_at,enabled,discovered_count,verification_status_override,catalog_source
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     const restoreEvidence = db.prepare(`INSERT OR REPLACE INTO shared_model_account_seen(
         user_id,model_id,request_confirmed,response_confirmed,native_request_model,native_response_model,
         chat_transport_model,chat_response_model,chat_lock_request_confirmed,chat_lock_response_confirmed,
@@ -993,7 +1046,7 @@ export function createAccountSystem({
           trash.model_id,trash.display_name,trash.picker_mode,trash.native_request_model,trash.native_response_model,
           trash.chat_transport_model,trash.chat_response_model,trash.verified_count,trash.chat_lock_verified_count,
           trash.first_seen_at,trash.last_seen_at,trash.enabled,trash.discovered_count,
-          trash.verification_status_override || 'auto',
+          trash.verification_status_override || 'auto',trash.catalog_source || 'discovered',
         );
         for (const row of selectTrashEvidence.all(model)) {
           if (!userExists.get(row.user_id)) continue;
@@ -1955,6 +2008,15 @@ export function createAccountSystem({
           models: sharedModelCatalog({ includeDisabled: true }),
           trash: sharedModelCatalogTrash(),
         }), true;
+      }
+      if (path === '/admin/api/account/model-catalog' && req.method === 'POST') {
+        const input = await bodyJson(req);
+        const result = createManualSharedModelCatalog(input);
+        audit('admin_shared_model_created_manual', null, {
+          model: result.model, enabled: input.enabled !== false,
+          pickerMode: input.pickerMode || null, generation: result.generation,
+        });
+        return json(res, 201, { ok: true, ...result }), true;
       }
       if (path === '/admin/api/account/model-catalog' && req.method === 'PUT') {
         const input = await bodyJson(req);
