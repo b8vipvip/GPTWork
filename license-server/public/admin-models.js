@@ -2,6 +2,9 @@ const $=(id)=>document.getElementById(id);
 const el={
   login:$('login'),app:$('app'),password:$('password'),loginButton:$('loginButton'),loginMessage:$('loginMessage'),logout:$('logout'),
   body:$('modelsBody'),refresh:$('refreshModels'),generation:$('generation'),message:$('modelsMessage'),
+  manualForm:$('manualModelForm'),manualId:$('manualModelId'),manualLabel:$('manualModelLabel'),
+  manualPicker:$('manualModelPicker'),manualEnabled:$('manualModelEnabled'),manualMessage:$('manualModelMessage'),
+  addManual:$('addManualModel'),
   selectAll:$('selectAllModels'),deleteSelected:$('deleteSelectedModels'),
   trashBody:$('trashBody'),trashCount:$('trashCount'),selectAllTrash:$('selectAllTrash'),restoreSelected:$('restoreSelectedModels')
 };
@@ -34,6 +37,7 @@ function render(data){
   el.body.innerHTML=models.map((m)=>`<tr data-model="${esc(m.model)}" data-enabled="${m.enabled===true?'true':'false'}">
     <td><input data-select-model type="checkbox" value="${esc(m.model)}" aria-label="选择 ${esc(m.model)}"></td>
     <td><code>${esc(m.model)}</code></td>
+    <td><small>${m.catalogSource==='manual'?'手动录入':m.catalogSource==='mixed'?'手动 + 自动发现':'自动发现'}</small></td>
     <td><input data-field="label" value="${esc(m.label||m.model)}" maxlength="120"></td>
     <td><select data-field="pickerMode"><option value="">—</option><option value="A" ${m.pickerMode==='A'?'selected':''}>A</option><option value="B" ${m.pickerMode==='B'?'selected':''}>B</option></select></td>
     <td><code>${esc(m.nativeRequestModel||'—')}</code><br><small>${esc(m.nativeResponseModel||'—')}</small></td>
@@ -53,15 +57,15 @@ function render(data){
     <td>发现 ${Number(m.accountCount||0)} / 请求 ${Number(m.requestConfirmedAccountCount||0)} / 原生响应 ${Number(m.verifiedAccountCount||0)} / Chat锁定 ${Number(m.chatLockVerifiedAccountCount||0)}</td>
     <td>${Number(m.discoveredCount||0)}</td><td>${esc(fmt(m.lastSeenAt))}</td>
     <td><button data-action="save">保存</button> <button data-action="delete" class="danger">删除</button></td>
-  </tr>`).join('')||'<tr><td colspan="13" class="muted">活动模型目录为空，可以从客户端执行“发现模型”重新构建。</td></tr>';
+  </tr>`).join('')||'<tr><td colspan="14" class="muted">活动模型目录为空，可以手动添加或从客户端执行“发现模型”。</td></tr>';
   el.trashBody.innerHTML=trash.map((m)=>`<tr data-model="${esc(m.model)}">
     <td><input data-select-trash type="checkbox" value="${esc(m.model)}" aria-label="选择回收站模型 ${esc(m.model)}"></td>
-    <td><code>${esc(m.model)}</code></td><td>${esc(m.label||m.model)}</td><td>${esc(m.pickerMode||'—')}</td>
+    <td><code>${esc(m.model)}</code></td><td><small>${m.catalogSource==='manual'?'手动录入':m.catalogSource==='mixed'?'手动 + 自动发现':'自动发现'}</small></td><td>${esc(m.label||m.model)}</td><td>${esc(m.pickerMode||'—')}</td>
     <td><code>${esc(m.nativeRequestModel||'—')}</code><br><small>${esc(m.nativeResponseModel||'—')}</small></td>
     <td><code>${esc(m.chatTransportModel||'—')}</code><br><small>${esc(m.chatResponseModel||'—')}</small></td>
     <td>发现 ${Number(m.accountCount||0)} / 请求 ${Number(m.requestConfirmedAccountCount||0)} / 原生响应 ${Number(m.verifiedAccountCount||0)} / Chat锁定 ${Number(m.chatLockVerifiedAccountCount||0)}</td>
     <td>${esc(fmt(m.deletedAt))}</td><td><button data-action="restore">还原</button></td>
-  </tr>`).join('')||'<tr><td colspan="9" class="muted">回收站为空。</td></tr>';
+  </tr>`).join('')||'<tr><td colspan="10" class="muted">回收站为空。</td></tr>';
   syncSelection();
 }
 async function load(){try{const data=await api('/admin/api/account/model-catalog');el.login.hidden=true;el.app.hidden=false;el.logout.hidden=false;render(data);el.loginMessage.textContent='';}catch(e){if(e.status===401){el.login.hidden=false;el.app.hidden=true;el.logout.hidden=true;}else el.loginMessage.textContent=e.message;}}
@@ -78,6 +82,17 @@ async function restoreModels(models){
   render(data);const skipped=Array.isArray(data.skippedActive)?data.skippedActive.length:0;
   el.message.textContent=`已还原 ${Number(data.restored?.length||0)} 个模型${skipped?`，${skipped} 个因已被重新发现而保留在回收站`:''}。`;
 }
+el.manualForm.addEventListener('submit',async(e)=>{
+  e.preventDefault();el.addManual.disabled=true;el.manualMessage.textContent='';
+  try{
+    const data=await api('/admin/api/account/model-catalog',{method:'POST',body:JSON.stringify({
+      model:el.manualId.value,label:el.manualLabel.value,pickerMode:el.manualPicker.value||null,enabled:el.manualEnabled.checked
+    })});
+    render(data);el.manualForm.reset();el.manualEnabled.checked=true;
+    el.manualMessage.textContent=`已添加模型 ${data.model}，目录代次已更新。`;
+  }catch(err){el.manualMessage.textContent=err.message;}
+  finally{el.addManual.disabled=false;}
+});
 el.loginButton.addEventListener('click',async()=>{try{await api('/admin/api/login',{method:'POST',body:JSON.stringify({password:el.password.value})});el.password.value='';await load();}catch(e){el.loginMessage.textContent=e.message;}});
 el.password.addEventListener('keydown',(e)=>{if(e.key==='Enter')el.loginButton.click();});
 el.logout.addEventListener('click',async()=>{await api('/admin/api/logout',{method:'POST',body:'{}'}).catch(()=>{});location.reload();});
