@@ -22,13 +22,24 @@
     </section>
     <div id="app" hidden>
       <section class="card">
+        <div class="section-title"><div><h2>手动添加模型</h2><p class="muted">适用于自动发现尚未覆盖的模型。手动录入不会伪造账户发现、请求、原生响应或 Chat 锁定证据；添加后可单独启用或停用。后续自动发现到同一模型时会合并来源并保留手动填写的显示名称与 Picker。</p></div></div>
+        <form id="manualModelForm" class="inline" autocomplete="off">
+          <label>模型 ID <input id="manualModelId" required maxlength="128" pattern="[A-Za-z0-9._:-]+" placeholder="例如 gpt-6.1-custom"></label>
+          <label>显示名称 <input id="manualModelLabel" maxlength="120" placeholder="留空时使用模型 ID"></label>
+          <label>Picker <select id="manualModelPicker"><option value="">不指定</option><option value="A">A</option><option value="B">B</option></select></label>
+          <label class="inline"><input id="manualModelEnabled" type="checkbox" checked> 添加后立即启用</label>
+          <button id="addManualModel" class="primary" type="submit">添加模型</button>
+        </form>
+        <p id="manualModelMessage" class="message" role="status"></p>
+      </section>
+      <section class="card">
         <div class="section-title">
           <div><h2>共享模型目录</h2><p class="muted">管理员点击“启用”后，该模型会进入客户端可锁定模型列表；点击“停用”则从列表及已有锁定配置中移除。验证状态可单独手动设置为已验证、待验证、失败或恢复自动判断；人工状态不伪造实际发现/请求/响应/Chat 锁定证据，也不替代“启用/停用”。“保存”仅保存名称和 Picker；变更提升目录代次，客户端检测后同步。</p></div>
           <div class="section-actions"><span id="generation" class="muted"></span><button id="deleteSelectedModels" class="danger" disabled>删除勾选模型</button><button id="refreshModels">刷新</button></div>
         </div>
         <div class="table-wrap">
           <table class="users-table">
-            <thead><tr><th><input id="selectAllModels" type="checkbox" aria-label="全选模型"></th><th>模型 ID</th><th>显示名称</th><th>Picker</th><th>原生协议</th><th>Chat 锁定协议</th><th>Chat 兼容</th><th>验证状态</th><th>可锁定状态</th><th>账户证据</th><th>发现次数</th><th>最后发现</th><th>操作</th></tr></thead>
+            <thead><tr><th><input id="selectAllModels" type="checkbox" aria-label="全选模型"></th><th>模型 ID</th><th>来源</th><th>显示名称</th><th>Picker</th><th>原生协议</th><th>Chat 锁定协议</th><th>Chat 兼容</th><th>验证状态</th><th>可锁定状态</th><th>账户证据</th><th>发现次数</th><th>最后发现</th><th>操作</th></tr></thead>
             <tbody id="modelsBody"></tbody>
           </table>
         </div>
@@ -41,7 +52,7 @@
         </div>
         <div class="table-wrap">
           <table class="users-table">
-            <thead><tr><th><input id="selectAllTrash" type="checkbox" aria-label="全选回收站模型"></th><th>模型 ID</th><th>显示名称</th><th>Picker</th><th>原生协议</th><th>Chat 锁定协议</th><th>账户证据</th><th>删除时间</th><th>操作</th></tr></thead>
+            <thead><tr><th><input id="selectAllTrash" type="checkbox" aria-label="全选回收站模型"></th><th>模型 ID</th><th>来源</th><th>显示名称</th><th>Picker</th><th>原生协议</th><th>Chat 锁定协议</th><th>账户证据</th><th>删除时间</th><th>操作</th></tr></thead>
             <tbody id="trashBody"></tbody>
           </table>
         </div>
