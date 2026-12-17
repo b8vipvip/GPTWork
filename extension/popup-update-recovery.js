@@ -56,7 +56,11 @@ async function liveRecoveryReadiness(status, snapshot) {
     return { ready: false, coreReady, nativeVersion, lastKnownNativeVersion };
   }
 
-  const tabs = await chrome.tabs.query({ url: 'https://chatgpt.com/*' }).catch(() => []);
+  const tabs = await chrome.tabs.query({ url: 'https://chatgpt.com/*' }).catch(() => null);
+  // An unavailable inventory is not proof that all previously watched tabs closed.
+  if (!Array.isArray(tabs)) {
+    return { ready: false, coreReady, nativeVersion, lastKnownNativeVersion };
+  }
   const liveTabIds = new Set(tabs.filter((tab) => Number.isInteger(tab?.id)).map((tab) => tab.id));
   const contentCandidates = tabs.filter((tab) => Number.isInteger(tab?.id) && tab.status !== 'loading');
   const pendingContentTabs = [];
@@ -67,7 +71,7 @@ async function liveRecoveryReadiness(status, snapshot) {
   const expectedMonitorTabs = Array.isArray(snapshot?.expectedMonitorTabs)
     ? snapshot.expectedMonitorTabs.filter((tabId) => liveTabIds.has(tabId))
     : [];
-  let pendingMonitorTabs = [];
+  let pendingMonitorTabs = expectedMonitorTabs;
   if (expectedMonitorTabs.length && chrome.debugger?.getTargets) {
     const targets = await chrome.debugger.getTargets().catch(() => []);
     const attached = new Set(targets
