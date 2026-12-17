@@ -173,6 +173,18 @@ def next_action(task: Task) -> dict:
     pr_ci = steps.get(Gate.PR_CI)
     merge = steps.get(Gate.MERGE)
     if meta.get("pr_number") and pr_ci and pr_ci.status == GateStatus.PASSED and merge and merge.status != GateStatus.PASSED:
+        if meta.get("pr_draft") is True:
+            return _with_lease(
+                task,
+                {
+                    "action": "lease_wait",
+                    "draft_wait": True,
+                    "reason": "Pull request is still a draft; await fresh readiness evidence",
+                    "task_id": task.task_id,
+                    "pr_number": str(meta.get("pr_number")),
+                    "head_sha": current_head,
+                },
+            )
         return _with_lease(
             task,
             {

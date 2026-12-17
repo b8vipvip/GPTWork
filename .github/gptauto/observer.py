@@ -65,6 +65,8 @@ def observation_dispatch_key(task: Task, phase: str) -> str:
         "release_required": bool(m.get("release_required")),
         "blocked_reason": m.get("blocked_reason") or "",
     }
+    if isinstance(m.get("pr_draft"), bool):
+        identity["pr_draft"] = m["pr_draft"]
     payload = json.dumps(identity, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
@@ -135,6 +137,7 @@ def capture(
     pr_ci_actor="",
     pr_ci_run_attempt="",
     blocked_reason="",
+    pr_draft="",
 ):
     tid = observed_task_id(repo, pr_number, head_sha, merge_sha)
     goal = pr_title.strip() or ("Observe repository change " + (merge_sha or head_sha)[:12])
@@ -313,6 +316,7 @@ def capture(
             "current_pr_head_sha": current_pr_head_sha or head_sha,
             "pr_number": pr_number,
             "pr_state": str(pr_state or ""),
+            "pr_draft": {"true": True, "false": False}.get(str(pr_draft).strip().lower()),
             "pr_merged": merged if pr_state_lc else None,
             "merge_sha": merge_sha,
             "run_id": run_id,
@@ -452,6 +456,7 @@ def main():
         "pr-title",
         "pr-body",
         "pr-state",
+        "pr-draft",
         "pr-merged",
         "merge-sha",
         "run-id",
@@ -513,6 +518,7 @@ def main():
                 release_id=a.release_id,
                 pr_ci_status=a.pr_ci_status,
                 pr_ci_actor=a.pr_ci_actor,
+                pr_draft=a.pr_draft,
                 pr_ci_run_attempt=a.pr_ci_run_attempt,
                 blocked_reason=a.blocked_reason,
             ),
